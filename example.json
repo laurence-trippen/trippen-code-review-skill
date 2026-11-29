@@ -1,0 +1,216 @@
+{
+  "schemaVersion": "1.0",
+  "meta": {
+    "repo": "familyfit-app",
+    "branch": "feature/family-subscription",
+    "base": "main",
+    "headCommit": "a1b2c3d",
+    "baseCommit": "9f8e7d6",
+    "generatedAt": "2026-11-29T08:30:00+01:00",
+    "fileUrlTemplate": "https://github.com/example/familyfit-app/blob/{commit}/{path}",
+    "stats": { "files": 11, "additions": 642, "deletions": 87, "commits": 6 }
+  },
+  "overview": {
+    "summary": "Nutzer können ein Familien-Abo abschließen und bis zu vier Familienmitglieder per Einladungslink hinzufügen. Eingeladene Mitglieder bekommen Premium-Zugriff, solange das Abo des Hauptkontos aktiv ist.",
+    "entryPoints": [
+      { "path": "backend/src/routes/family.ts", "symbol": "POST /family/invites", "note": "Hauptkonto erzeugt eine Einladung" },
+      { "path": "frontend/src/pages/FamilySettings.tsx", "note": "Neuer Screen in den Einstellungen" }
+    ],
+    "hotspots": [
+      { "path": "backend/src/services/familyService.ts", "reason": "Entscheidet, wer Premium-Zugriff bekommt — Fehler hier kosten Umsatz oder sperren zahlende Nutzer aus" },
+      { "path": "backend/migrations/20261128_family.sql", "reason": "Neue Tabellen plus Fremdschlüssel auf users, nicht ohne Weiteres rückgängig zu machen" }
+    ],
+    "openQuestions": [
+      "Was passiert mit Mitgliedern, wenn das Hauptkonto kündigt — sofortiger Entzug oder bis Periodenende?"
+    ]
+  },
+  "chapters": [
+    {
+      "id": "foundation",
+      "kind": "foundation",
+      "title": "Datenmodell & Verträge",
+      "summary": "Neue Tabellen für Familiengruppen und Einladungen sowie die gemeinsamen Typen für Frontend und Backend.",
+      "estimatedMinutes": 6,
+      "files": [
+        {
+          "path": "backend/migrations/20261128_family.sql",
+          "status": "added",
+          "additions": 34,
+          "deletions": 0,
+          "domain": "backend",
+          "subdomain": "data",
+          "attention": "read",
+          "why": "Legt die Tabellen family_groups und family_invites an, damit Mitglieder einem Hauptkonto zugeordnet werden können.",
+          "whySource": "commit",
+          "keyChanges": [
+            "family_groups mit owner_id → users.id",
+            "family_invites mit Token, Ablaufdatum und Status"
+          ],
+          "reviewHints": ["ON DELETE-Verhalten bei Löschung des Hauptkontos prüfen"],
+          "commits": ["c0ffee1"]
+        },
+        {
+          "path": "shared/types/family.ts",
+          "status": "added",
+          "additions": 28,
+          "deletions": 0,
+          "domain": "shared",
+          "subdomain": "contract",
+          "attention": "check",
+          "why": "Gemeinsame DTOs für Einladungen und Mitgliederlisten, die Backend und Frontend beide nutzen.",
+          "whySource": "diff",
+          "keyChanges": ["FamilyInviteDto, FamilyMemberDto, FamilyGroupDto"],
+          "commits": ["c0ffee1"]
+        }
+      ]
+    },
+    {
+      "id": "invite-flow",
+      "kind": "feature",
+      "title": "Mitglied einladen",
+      "summary": "Vom Klick auf „Einladen“ bis zum gespeicherten Einladungstoken.",
+      "estimatedMinutes": 12,
+      "files": [
+        {
+          "path": "backend/src/routes/family.ts",
+          "status": "added",
+          "additions": 61,
+          "deletions": 0,
+          "domain": "backend",
+          "subdomain": "endpoint",
+          "attention": "check",
+          "why": "Neue Routen für Einladungen erstellen, annehmen und widerrufen.",
+          "whySource": "commit",
+          "keyChanges": ["POST /family/invites", "POST /family/invites/:token/accept", "DELETE /family/invites/:id"],
+          "reviewHints": ["Ist accept ohne Login erreichbar? Rate-Limit vorhanden?"],
+          "commits": ["beef002"]
+        },
+        {
+          "path": "backend/src/services/familyService.ts",
+          "status": "added",
+          "additions": 148,
+          "deletions": 0,
+          "domain": "backend",
+          "subdomain": "logic",
+          "attention": "read",
+          "why": "Enthält die Regeln: maximal vier Mitglieder, nur mit aktivem Familien-Abo, Einladung läuft nach 7 Tagen ab.",
+          "whySource": "commit",
+          "keyChanges": [
+            "createInvite prüft Abo-Status und Mitgliederlimit",
+            "acceptInvite verknüpft Nutzer und setzt Premium-Flag"
+          ],
+          "reviewHints": [
+            "Race Condition: zwei gleichzeitige Accepts können das Limit überschreiten",
+            "Token-Vergleich sollte konstantzeitig sein"
+          ],
+          "commits": ["beef002", "d00d003"]
+        },
+        {
+          "path": "backend/src/repositories/familyRepository.ts",
+          "status": "added",
+          "additions": 72,
+          "deletions": 0,
+          "domain": "backend",
+          "subdomain": "data-access",
+          "attention": "check",
+          "why": "Kapselt die Queries für Gruppen und Einladungen.",
+          "whySource": "diff",
+          "commits": ["beef002"]
+        },
+        {
+          "path": "frontend/src/api/familyClient.ts",
+          "status": "added",
+          "additions": 39,
+          "deletions": 0,
+          "domain": "frontend",
+          "subdomain": "api-client",
+          "attention": "skim",
+          "why": "Dünner Wrapper um die neuen Endpunkte.",
+          "whySource": "diff",
+          "commits": ["face004"]
+        },
+        {
+          "path": "frontend/src/pages/FamilySettings.tsx",
+          "status": "added",
+          "additions": 133,
+          "deletions": 0,
+          "domain": "frontend",
+          "subdomain": "page",
+          "attention": "check",
+          "why": "Neuer Screen zum Verwalten der Familienmitglieder und Versenden von Einladungen.",
+          "whySource": "commit",
+          "keyChanges": ["Mitgliederliste", "Einladungslink kopieren", "Mitglied entfernen"],
+          "commits": ["face004"]
+        },
+        {
+          "path": "backend/test/familyService.test.ts",
+          "status": "added",
+          "additions": 94,
+          "deletions": 0,
+          "domain": "backend",
+          "subdomain": "test",
+          "attention": "check",
+          "why": "Tests für Limit, Ablauf und Abo-Prüfung beim Einladen.",
+          "whySource": "diff",
+          "reviewHints": ["Kein Test für gleichzeitige Accepts"],
+          "commits": ["d00d003"]
+        }
+      ]
+    },
+    {
+      "id": "crosscutting",
+      "kind": "crosscutting",
+      "title": "Querschnitt",
+      "summary": "Premium-Prüfung in der Middleware und neue Umgebungsvariable.",
+      "estimatedMinutes": 4,
+      "files": [
+        {
+          "path": "backend/src/middleware/requirePremium.ts",
+          "status": "modified",
+          "additions": 12,
+          "deletions": 3,
+          "domain": "backend",
+          "subdomain": "logic",
+          "attention": "read",
+          "why": "Premium gilt jetzt auch für Mitglieder einer aktiven Familiengruppe, nicht nur für eigene Abos.",
+          "whySource": "commit",
+          "reviewHints": ["Zusätzliche Query pro Request — Caching nötig?"],
+          "commits": ["d00d003"]
+        },
+        {
+          "path": "backend/.env.example",
+          "status": "modified",
+          "additions": 1,
+          "deletions": 0,
+          "domain": "infra",
+          "subdomain": "config",
+          "attention": "skim",
+          "why": "Grund nicht ersichtlich",
+          "whySource": "unknown",
+          "commits": ["a1b2c3d"]
+        }
+      ]
+    },
+    {
+      "id": "noise",
+      "kind": "noise",
+      "title": "Rauschen",
+      "summary": "Lockfile und generierter API-Client.",
+      "estimatedMinutes": 1,
+      "files": [
+        {
+          "path": "package-lock.json",
+          "status": "modified",
+          "additions": 20,
+          "deletions": 84,
+          "domain": "infra",
+          "subdomain": "generated",
+          "attention": "skim",
+          "why": "Abhängigkeiten aktualisiert.",
+          "whySource": "diff",
+          "commits": ["a1b2c3d"]
+        }
+      ]
+    }
+  ]
+}

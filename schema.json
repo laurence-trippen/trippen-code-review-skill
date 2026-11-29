@@ -1,0 +1,181 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "trippen-code-review-skill/schema.json",
+  "title": "PR Review Map",
+  "description": "Logische Zusammenfassung eines Git-Branches für das Review. Die Reihenfolge der Arrays IST die Lesereihenfolge: chapters von oben nach unten, files innerhalb eines Kapitels von oben nach unten.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "meta", "overview", "chapters"],
+  "properties": {
+    "schemaVersion": { "const": "1.0" },
+
+    "meta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repo", "branch", "base", "headCommit", "baseCommit", "generatedAt", "stats"],
+      "properties": {
+        "repo": { "type": "string", "description": "Repo-Name, z. B. 'mentalify-ios'" },
+        "branch": { "type": "string" },
+        "base": { "type": "string", "description": "Ziel-Branch, z. B. 'main'" },
+        "headCommit": { "type": "string", "pattern": "^[0-9a-f]{7,40}$", "description": "Dient auch als Schlüssel für gespeicherte Review-Häkchen" },
+        "baseCommit": { "type": "string", "pattern": "^[0-9a-f]{7,40}$", "description": "merge-base von branch und base" },
+        "generatedAt": { "type": "string", "format": "date-time" },
+        "prUrl": { "type": "string", "format": "uri" },
+        "fileUrlTemplate": {
+          "type": "string",
+          "description": "Optional: Link-Vorlage pro Datei, Platzhalter {path} und {commit}, z. B. 'https://github.com/org/repo/blob/{commit}/{path}'"
+        },
+        "stats": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["files", "additions", "deletions", "commits"],
+          "properties": {
+            "files": { "type": "integer", "minimum": 0 },
+            "additions": { "type": "integer", "minimum": 0 },
+            "deletions": { "type": "integer", "minimum": 0 },
+            "commits": { "type": "integer", "minimum": 0 }
+          }
+        }
+      }
+    },
+
+    "overview": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["summary", "entryPoints", "hotspots"],
+      "description": "Schritt 0: Was ändert sich, wo beginnt es, wo ist das Risiko. Noch kein Code.",
+      "properties": {
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "description": "2–4 Sätze aus Nutzer- bzw. Produktsicht: Was kann das System nach dem PR, was es vorher nicht konnte?"
+        },
+        "entryPoints": {
+          "type": "array",
+          "minItems": 1,
+          "description": "Wo das neue Verhalten beginnt (Route, Endpunkt, Screen, Job, CLI-Befehl).",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "note"],
+            "properties": {
+              "path": { "type": "string" },
+              "symbol": { "type": "string", "description": "Optional: Funktion, Klasse oder Route" },
+              "note": { "type": "string" }
+            }
+          }
+        },
+        "hotspots": {
+          "type": "array",
+          "maxItems": 5,
+          "description": "Die Dateien mit dem höchsten Risiko. Jede muss in einem Kapitel mit attention = 'read' vorkommen.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "reason"],
+            "properties": {
+              "path": { "type": "string" },
+              "reason": { "type": "string" }
+            }
+          }
+        },
+        "openQuestions": {
+          "type": "array",
+          "description": "Fragen an den Autor, die sich aus Diff und Commits nicht beantworten lassen.",
+          "items": { "type": "string" }
+        }
+      }
+    },
+
+    "chapters": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Reihenfolge: genau ein 'foundation' (falls vorhanden) → ein oder mehr 'feature' → 'crosscutting' (falls vorhanden) → 'noise' (falls vorhanden). Jede geänderte Datei kommt in genau einem Kapitel vor.",
+      "items": { "$ref": "#/$defs/chapter" }
+    }
+  },
+
+  "$defs": {
+    "chapter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "title", "summary", "estimatedMinutes", "files"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+        "kind": {
+          "enum": ["foundation", "feature", "crosscutting", "noise"],
+          "description": "foundation = Datenmodell & Verträge; feature = ein Ablauf von Endpunkt bis Frontend plus Tests; crosscutting = Config, CI, Infra, Dependencies, Middleware; noise = generiert, Lockfiles, reine Umbenennungen und Formatierung (in der Ansicht eingeklappt)"
+        },
+        "title": { "type": "string" },
+        "summary": { "type": "string", "description": "1–2 Sätze: Was zeigt dieses Kapitel?" },
+        "estimatedMinutes": { "type": "integer", "minimum": 0, "description": "Grobe Lesezeit für ein gründliches Review" },
+        "files": {
+          "type": "array",
+          "minItems": 1,
+          "description": "In Lesereihenfolge. Bei 'feature' von außen nach innen: Backend endpoint → logic → data-access, dann Frontend/Mobile page → component → state → api-client, zuletzt test.",
+          "items": { "$ref": "#/$defs/file" }
+        }
+      }
+    },
+
+    "file": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "status", "additions", "deletions", "domain", "subdomain", "attention", "why", "whySource"],
+      "properties": {
+        "path": { "type": "string" },
+        "oldPath": { "type": "string", "description": "Nur bei status = 'renamed'" },
+        "status": { "enum": ["added", "modified", "deleted", "renamed"] },
+        "additions": { "type": "integer", "minimum": 0 },
+        "deletions": { "type": "integer", "minimum": 0 },
+
+        "domain": { "enum": ["frontend", "backend", "shared", "mobile", "infra", "docs"] },
+        "subdomain": {
+          "enum": ["contract", "data", "data-access", "logic", "endpoint", "page", "component", "state", "api-client", "test", "config", "infra", "generated", "other"],
+          "description": "contract = DTOs, API-Schemas, gemeinsame Typen; data = Entities, Migrations; data-access = Repositories, Queries; logic = Services, Use Cases; endpoint = Controller, Routen, Handler; page/component/state/api-client = Frontend- bzw. Mobile-Schichten"
+        },
+
+        "attention": {
+          "enum": ["read", "check", "skim"],
+          "description": "read = genau lesen (Logik, Sicherheit, Datenmodell); check = kurz prüfen (Verdrahtung, einfache Änderungen); skim = nur überfliegen (mechanisch, generiert)"
+        },
+        "why": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Warum die Datei hinzukam oder sich änderte. Wenn whySource = 'unknown': genau 'Grund nicht ersichtlich'."
+        },
+        "whySource": {
+          "enum": ["commit", "diff", "unknown"],
+          "description": "commit = aus Commit-Messages belegt; diff = aus dem Code selbst ableitbar; unknown = nicht belegbar, nichts erfinden"
+        },
+        "keyChanges": {
+          "type": "array",
+          "maxItems": 5,
+          "description": "Die wichtigsten konkreten Änderungen, je ein kurzer Satz. Bei attention = 'skim' meist leer.",
+          "items": { "type": "string" }
+        },
+        "reviewHints": {
+          "type": "array",
+          "maxItems": 3,
+          "description": "Worauf der Reviewer hier konkret achten sollte, z. B. fehlende Validierung oder N+1-Query.",
+          "items": { "type": "string" }
+        },
+        "commits": {
+          "type": "array",
+          "description": "Kurz-SHAs der Commits, die diese Datei geändert haben",
+          "items": { "type": "string", "pattern": "^[0-9a-f]{7,40}$" }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "const": "renamed" } } },
+          "then": { "required": ["oldPath"] }
+        },
+        {
+          "if": { "properties": { "whySource": { "const": "unknown" } } },
+          "then": { "properties": { "why": { "const": "Grund nicht ersichtlich" } } }
+        }
+      ]
+    }
+  }
+}

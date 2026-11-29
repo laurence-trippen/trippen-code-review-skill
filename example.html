@@ -1,0 +1,887 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>familyfit-app · feature/family-subscription → main</title>
+<style>
+:root {
+  --bg: #f6f6f3;
+  --surface: #ffffff;
+  --surface-2: #fafaf7;
+  --text: #1d1d1b;
+  --muted: #6c6c66;
+  --border: #e3e3dd;
+  --accent: #4338ca;
+  --accent-soft: #eef0ff;
+  --read: #c2410c;  --read-bg: #fff2ea;
+  --check: #1d4ed8; --check-bg: #ebf1ff;
+  --skim: #6b7280;  --skim-bg: #f0f0ec;
+  --add: #15803d; --del: #b91c1c;
+  --hot: #b91c1c; --hot-bg: #fdecec;
+  --done: #15803d; --done-bg: #ecf8ef;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --radius: 10px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #141413; --surface: #1d1d1b; --surface-2: #232321;
+    --text: #ececea; --muted: #9a9a93; --border: #33332f;
+    --accent: #a5b4fc; --accent-soft: #24264a;
+    --read: #fb923c; --read-bg: #3a2416;
+    --check: #93b4ff; --check-bg: #1d2a47;
+    --skim: #a1a1aa; --skim-bg: #2a2a27;
+    --add: #4ade80; --del: #f87171;
+    --hot: #f87171; --hot-bg: #3d1c1c;
+    --done: #4ade80; --done-bg: #17321f;
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 24px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 var(--sans); }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+code, .mono { font-family: var(--mono); font-size: 0.9em; }
+button { font: inherit; color: inherit; cursor: pointer; }
+
+.layout { display: grid; grid-template-columns: 290px minmax(0, 1fr); min-height: 100vh; }
+@media (max-width: 900px) { .layout { grid-template-columns: 1fr; } .sidebar { position: static !important; height: auto !important; } }
+
+/* Sidebar */
+.sidebar { position: sticky; top: 0; height: 100vh; overflow-y: auto; padding: 22px 18px; border-right: 1px solid var(--border); background: var(--surface-2); }
+.side-block { margin-bottom: 22px; }
+.side-label { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
+.progress-text { font-size: 14px; margin-bottom: 6px; }
+.progress-text strong { font-size: 20px; }
+.bar { height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; }
+.bar > span { display: block; height: 100%; width: 0; background: var(--done); transition: width .2s; }
+.progress-split { display: flex; gap: 10px; margin-top: 8px; font-size: 12px; color: var(--muted); }
+.seg { display: flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.seg button { flex: 1; border: 0; background: var(--surface); padding: 7px 8px; font-size: 13px; }
+.seg button + button { border-left: 1px solid var(--border); }
+.seg button.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.search { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 14px; }
+.search:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { border: 1px solid var(--border); background: var(--surface); border-radius: 999px; padding: 4px 10px; font-size: 12.5px; display: inline-flex; gap: 6px; align-items: center; }
+.chip .dot { width: 8px; height: 8px; border-radius: 50%; }
+.chip.off { opacity: .45; text-decoration: line-through; }
+.toggle { display: flex; align-items: center; gap: 8px; font-size: 13.5px; margin-top: 10px; cursor: pointer; }
+.toc { list-style: none; padding: 0; margin: 0; font-size: 13.5px; }
+.toc li a { display: flex; justify-content: space-between; gap: 8px; padding: 5px 8px; border-radius: 6px; color: var(--text); }
+.toc li a:hover { background: var(--surface); text-decoration: none; }
+.toc .count { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.toc .count.complete { color: var(--done); }
+.toc .num { color: var(--muted); margin-right: 6px; font-variant-numeric: tabular-nums; }
+.keys { font-size: 12px; color: var(--muted); line-height: 1.9; }
+kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: var(--surface); color: var(--text); }
+.link-btn { border: 0; background: none; padding: 0; color: var(--muted); font-size: 12px; text-decoration: underline; }
+
+/* Main */
+main { padding: 32px clamp(18px, 4vw, 56px) 80px; max-width: 1060px; }
+.page-head h1 { margin: 0 0 4px; font-size: 26px; letter-spacing: -.01em; }
+.branch { font-family: var(--mono); font-size: 14px; color: var(--muted); }
+.branch b { color: var(--text); font-weight: 600; }
+.stats { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 14px 0 0; font-size: 13.5px; color: var(--muted); }
+.stats .add { color: var(--add); } .stats .del { color: var(--del); }
+
+.overview { margin: 28px 0 36px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 22px 24px; }
+.overview h2 { margin: 0 0 10px; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.overview .summary { font-size: 16.5px; line-height: 1.6; margin: 0 0 20px; }
+.ov-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; }
+.ov-grid h3 { margin: 0 0 8px; font-size: 14px; }
+.ov-grid ul { margin: 0; padding: 0; list-style: none; }
+.ov-grid li { padding: 7px 0; border-top: 1px solid var(--border); font-size: 14px; }
+.ov-grid li:first-child { border-top: 0; padding-top: 0; }
+.ov-grid .mono { display: block; font-size: 12.5px; overflow-wrap: anywhere; word-break: normal; }
+.ov-grid a.path .dir { color: inherit; opacity: .7; }
+.ov-grid .note { color: var(--muted); font-size: 13.5px; }
+.ov-hot h3 { color: var(--hot); }
+
+.chapter { margin: 0 0 30px; }
+.chapter > details > summary { list-style: none; cursor: pointer; display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; padding: 6px 0 12px; border-bottom: 2px solid var(--border); margin-bottom: 14px; }
+.chapter > details > summary::-webkit-details-marker { display: none; }
+.chapter > details > summary::before { content: "▸"; color: var(--muted); transition: transform .15s; display: inline-block; }
+.chapter > details[open] > summary::before { transform: rotate(90deg); }
+.ch-num { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.ch-title { font-size: 20px; font-weight: 650; margin: 0; }
+.ch-kind { font-size: 11.5px; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.kind-noise .ch-kind { background: var(--skim-bg); color: var(--skim); }
+.ch-meta { margin-left: auto; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ch-summary { margin: -4px 0 14px; color: var(--muted); }
+.sub-head { font-size: 13px; font-weight: 600; color: var(--muted); margin: 18px 0 8px; text-transform: uppercase; letter-spacing: .05em; }
+.empty { color: var(--muted); font-size: 13.5px; font-style: italic; padding: 4px 0 8px; display: none; }
+.group.all-hidden > .empty { display: block; }
+
+/* File card */
+.file { position: relative; background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--skim); border-radius: var(--radius); padding: 14px 16px 12px; margin: 0 0 10px; transition: opacity .15s, box-shadow .15s; }
+.file.att-read { border-left-color: var(--read); }
+.file.att-check { border-left-color: var(--check); }
+.file.hidden { display: none; }
+.file.done { opacity: .55; }
+.file.done:hover, .file.focused { opacity: 1; }
+.file.focused { box-shadow: 0 0 0 2px var(--accent); }
+.file-head { display: flex; align-items: center; gap: 10px; }
+.file-head input { width: 17px; height: 17px; margin: 0; accent-color: var(--done); cursor: pointer; flex: none; }
+.status { flex: none; font: 600 11px/1 var(--mono); width: 20px; height: 20px; display: inline-grid; place-items: center; border-radius: 5px; background: var(--skim-bg); color: var(--skim); }
+.status.s-added { background: var(--done-bg); color: var(--add); }
+.status.s-deleted { background: var(--hot-bg); color: var(--del); }
+.status.s-renamed { background: var(--accent-soft); color: var(--accent); }
+.path { font-family: var(--mono); font-size: 13.5px; word-break: break-all; min-width: 0; }
+.path .dir { color: var(--muted); }
+.path .name { font-weight: 600; }
+.path .old { color: var(--muted); text-decoration: line-through; }
+.diffstat { margin-left: auto; font: 12px var(--mono); white-space: nowrap; flex: none; }
+.diffstat .add { color: var(--add); } .diffstat .del { color: var(--del); margin-left: 6px; }
+.file-meta { display: flex; flex-wrap: wrap; gap: 6px; margin: 9px 0 0 27px; }
+.badge { font-size: 11.5px; padding: 2px 8px; border-radius: 999px; background: var(--skim-bg); color: var(--muted); white-space: nowrap; }
+.badge.b-read { background: var(--read-bg); color: var(--read); font-weight: 600; }
+.badge.b-check { background: var(--check-bg); color: var(--check); font-weight: 600; }
+.badge.b-skim { background: var(--skim-bg); color: var(--skim); font-weight: 600; }
+.badge.b-hot { background: var(--hot-bg); color: var(--hot); font-weight: 600; }
+.badge.b-unknown { background: transparent; border: 1px dashed var(--border); }
+.file-body { margin-left: 27px; }
+.why { margin: 10px 0 0; }
+.why.unknown { color: var(--muted); font-style: italic; }
+.src { font-size: 11.5px; color: var(--muted); margin-left: 6px; white-space: nowrap; }
+.changes { margin: 8px 0 0; padding-left: 18px; font-size: 14px; }
+.changes li { margin: 2px 0; }
+.hints { margin: 10px 0 0; padding: 9px 12px; border-radius: 8px; background: var(--read-bg); font-size: 13.5px; }
+.hints strong { display: block; font-size: 12px; color: var(--read); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 3px; }
+.hints ul { margin: 0; padding-left: 18px; }
+.file-foot { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 10px 0 0 27px; font-size: 12px; color: var(--muted); }
+.file-foot code { font-size: 11.5px; }
+
+footer { margin-top: 48px; font-size: 12px; color: var(--muted); }
+
+@media print {
+  .sidebar { display: none; }
+  .layout { display: block; }
+  main { max-width: none; padding: 0; }
+  .file { break-inside: avoid; }
+  .file.done { opacity: 1; }
+  .file.hidden { display: block; }
+  body { background: #fff; }
+}
+</style>
+</head>
+<body>
+<noscript><p style="padding:20px">Diese Seite braucht JavaScript. Die Rohdaten stehen im Quelltext (script#review-data).</p></noscript>
+<div class="layout">
+  <aside class="sidebar" id="sidebar"></aside>
+  <main id="main"></main>
+</div>
+
+<script type="application/json" id="review-data">{
+ "schemaVersion": "1.0",
+ "meta": {
+  "repo": "familyfit-app",
+  "branch": "feature/family-subscription",
+  "base": "main",
+  "headCommit": "a1b2c3d",
+  "baseCommit": "9f8e7d6",
+  "generatedAt": "2026-11-29T08:30:00+01:00",
+  "fileUrlTemplate": "https://github.com/example/familyfit-app/blob/{commit}/{path}",
+  "stats": {
+   "files": 11,
+   "additions": 642,
+   "deletions": 87,
+   "commits": 6
+  }
+ },
+ "overview": {
+  "summary": "Nutzer können ein Familien-Abo abschließen und bis zu vier Familienmitglieder per Einladungslink hinzufügen. Eingeladene Mitglieder bekommen Premium-Zugriff, solange das Abo des Hauptkontos aktiv ist.",
+  "entryPoints": [
+   {
+    "path": "backend/src/routes/family.ts",
+    "symbol": "POST /family/invites",
+    "note": "Hauptkonto erzeugt eine Einladung"
+   },
+   {
+    "path": "frontend/src/pages/FamilySettings.tsx",
+    "note": "Neuer Screen in den Einstellungen"
+   }
+  ],
+  "hotspots": [
+   {
+    "path": "backend/src/services/familyService.ts",
+    "reason": "Entscheidet, wer Premium-Zugriff bekommt — Fehler hier kosten Umsatz oder sperren zahlende Nutzer aus"
+   },
+   {
+    "path": "backend/migrations/20261128_family.sql",
+    "reason": "Neue Tabellen plus Fremdschlüssel auf users, nicht ohne Weiteres rückgängig zu machen"
+   }
+  ],
+  "openQuestions": [
+   "Was passiert mit Mitgliedern, wenn das Hauptkonto kündigt — sofortiger Entzug oder bis Periodenende?"
+  ]
+ },
+ "chapters": [
+  {
+   "id": "foundation",
+   "kind": "foundation",
+   "title": "Datenmodell & Verträge",
+   "summary": "Neue Tabellen für Familiengruppen und Einladungen sowie die gemeinsamen Typen für Frontend und Backend.",
+   "estimatedMinutes": 6,
+   "files": [
+    {
+     "path": "backend/migrations/20261128_family.sql",
+     "status": "added",
+     "additions": 34,
+     "deletions": 0,
+     "domain": "backend",
+     "subdomain": "data",
+     "attention": "read",
+     "why": "Legt die Tabellen family_groups und family_invites an, damit Mitglieder einem Hauptkonto zugeordnet werden können.",
+     "whySource": "commit",
+     "keyChanges": [
+      "family_groups mit owner_id → users.id",
+      "family_invites mit Token, Ablaufdatum und Status"
+     ],
+     "reviewHints": [
+      "ON DELETE-Verhalten bei Löschung des Hauptkontos prüfen"
+     ],
+     "commits": [
+      "c0ffee1"
+     ]
+    },
+    {
+     "path": "shared/types/family.ts",
+     "status": "added",
+     "additions": 28,
+     "deletions": 0,
+     "domain": "shared",
+     "subdomain": "contract",
+     "attention": "check",
+     "why": "Gemeinsame DTOs für Einladungen und Mitgliederlisten, die Backend und Frontend beide nutzen.",
+     "whySource": "diff",
+     "keyChanges": [
+      "FamilyInviteDto, FamilyMemberDto, FamilyGroupDto"
+     ],
+     "commits": [
+      "c0ffee1"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "invite-flow",
+   "kind": "feature",
+   "title": "Mitglied einladen",
+   "summary": "Vom Klick auf „Einladen“ bis zum gespeicherten Einladungstoken.",
+   "estimatedMinutes": 12,
+   "files": [
+    {
+     "path": "backend/src/routes/family.ts",
+     "status": "added",
+     "additions": 61,
+     "deletions": 0,
+     "domain": "backend",
+     "subdomain": "endpoint",
+     "attention": "check",
+     "why": "Neue Routen für Einladungen erstellen, annehmen und widerrufen.",
+     "whySource": "commit",
+     "keyChanges": [
+      "POST /family/invites",
+      "POST /family/invites/:token/accept",
+      "DELETE /family/invites/:id"
+     ],
+     "reviewHints": [
+      "Ist accept ohne Login erreichbar? Rate-Limit vorhanden?"
+     ],
+     "commits": [
+      "beef002"
+     ]
+    },
+    {
+     "path": "backend/src/services/familyService.ts",
+     "status": "added",
+     "additions": 148,
+     "deletions": 0,
+     "domain": "backend",
+     "subdomain": "logic",
+     "attention": "read",
+     "why": "Enthält die Regeln: maximal vier Mitglieder, nur mit aktivem Familien-Abo, Einladung läuft nach 7 Tagen ab.",
+     "whySource": "commit",
+     "keyChanges": [
+      "createInvite prüft Abo-Status und Mitgliederlimit",
+      "acceptInvite verknüpft Nutzer und setzt Premium-Flag"
+     ],
+     "reviewHints": [
+      "Race Condition: zwei gleichzeitige Accepts können das Limit überschreiten",
+      "Token-Vergleich sollte konstantzeitig sein"
+     ],
+     "commits": [
+      "beef002",
+      "d00d003"
+     ]
+    },
+    {
+     "path": "backend/src/repositories/familyRepository.ts",
+     "status": "added",
+     "additions": 72,
+     "deletions": 0,
+     "domain": "backend",
+     "subdomain": "data-access",
+     "attention": "check",
+     "why": "Kapselt die Queries für Gruppen und Einladungen.",
+     "whySource": "diff",
+     "commits": [
+      "beef002"
+     ]
+    },
+    {
+     "path": "frontend/src/api/familyClient.ts",
+     "status": "added",
+     "additions": 39,
+     "deletions": 0,
+     "domain": "frontend",
+     "subdomain": "api-client",
+     "attention": "skim",
+     "why": "Dünner Wrapper um die neuen Endpunkte.",
+     "whySource": "diff",
+     "commits": [
+      "face004"
+     ]
+    },
+    {
+     "path": "frontend/src/pages/FamilySettings.tsx",
+     "status": "added",
+     "additions": 133,
+     "deletions": 0,
+     "domain": "frontend",
+     "subdomain": "page",
+     "attention": "check",
+     "why": "Neuer Screen zum Verwalten der Familienmitglieder und Versenden von Einladungen.",
+     "whySource": "commit",
+     "keyChanges": [
+      "Mitgliederliste",
+      "Einladungslink kopieren",
+      "Mitglied entfernen"
+     ],
+     "commits": [
+      "face004"
+     ]
+    },
+    {
+     "path": "backend/test/familyService.test.ts",
+     "status": "added",
+     "additions": 94,
+     "deletions": 0,
+     "domain": "backend",
+     "subdomain": "test",
+     "attention": "check",
+     "why": "Tests für Limit, Ablauf und Abo-Prüfung beim Einladen.",
+     "whySource": "diff",
+     "reviewHints": [
+      "Kein Test für gleichzeitige Accepts"
+     ],
+     "commits": [
+      "d00d003"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "crosscutting",
+   "kind": "crosscutting",
+   "title": "Querschnitt",
+   "summary": "Premium-Prüfung in der Middleware und neue Umgebungsvariable.",
+   "estimatedMinutes": 4,
+   "files": [
+    {
+     "path": "backend/src/middleware/requirePremium.ts",
+     "status": "modified",
+     "additions": 12,
+     "deletions": 3,
+     "domain": "backend",
+     "subdomain": "logic",
+     "attention": "read",
+     "why": "Premium gilt jetzt auch für Mitglieder einer aktiven Familiengruppe, nicht nur für eigene Abos.",
+     "whySource": "commit",
+     "reviewHints": [
+      "Zusätzliche Query pro Request — Caching nötig?"
+     ],
+     "commits": [
+      "d00d003"
+     ]
+    },
+    {
+     "path": "backend/.env.example",
+     "status": "modified",
+     "additions": 1,
+     "deletions": 0,
+     "domain": "infra",
+     "subdomain": "config",
+     "attention": "skim",
+     "why": "Grund nicht ersichtlich",
+     "whySource": "unknown",
+     "commits": [
+      "a1b2c3d"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "noise",
+   "kind": "noise",
+   "title": "Rauschen",
+   "summary": "Lockfile und generierter API-Client.",
+   "estimatedMinutes": 1,
+   "files": [
+    {
+     "path": "package-lock.json",
+     "status": "modified",
+     "additions": 20,
+     "deletions": 84,
+     "domain": "infra",
+     "subdomain": "generated",
+     "attention": "skim",
+     "why": "Abhängigkeiten aktualisiert.",
+     "whySource": "diff",
+     "commits": [
+      "a1b2c3d"
+     ]
+    }
+   ]
+  }
+ ]
+}</script>
+<script>
+(function () {
+  'use strict';
+
+  var DATA = JSON.parse(document.getElementById('review-data').textContent);
+  var META = DATA.meta;
+
+  var KIND = { foundation: 'Fundament', feature: 'Feature', crosscutting: 'Querschnitt', noise: 'Rauschen' };
+  var ATT = { read: 'Genau lesen', check: 'Kurz prüfen', skim: 'Überfliegen' };
+  var ATT_COLOR = { read: 'var(--read)', check: 'var(--check)', skim: 'var(--skim)' };
+  var STATUS = { added: ['A', 'neu'], modified: ['M', 'geändert'], deleted: ['D', 'gelöscht'], renamed: ['R', 'umbenannt'] };
+  var SRC = { commit: 'aus Commit', diff: 'aus Diff', unknown: 'unbelegt' };
+  var DOMAIN_ORDER = ['shared', 'backend', 'frontend', 'mobile', 'infra', 'docs'];
+  var DOMAIN = { shared: 'Shared', backend: 'Backend', frontend: 'Frontend', mobile: 'Mobile', infra: 'Infra', docs: 'Docs' };
+  var SUB_ORDER = ['contract', 'data', 'data-access', 'logic', 'endpoint', 'page', 'component', 'state', 'api-client', 'test', 'config', 'infra', 'generated', 'other'];
+  var SUB = {
+    contract: 'Verträge', data: 'Datenmodell', 'data-access': 'Datenzugriff', logic: 'Business Logic',
+    endpoint: 'Endpunkt', page: 'Page', component: 'Komponente', state: 'State', 'api-client': 'API-Client',
+    test: 'Tests', config: 'Config', infra: 'Infra', generated: 'Generiert', other: 'Sonstiges'
+  };
+
+  // ---------- Speicher (localStorage kann fehlen oder werfen) ----------
+  var store = {
+    get: function (k, d) { try { var v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set: function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* ignorieren */ } }
+  };
+  var DONE_KEY = 'trippen-code-review-skill:done:' + META.repo + ':' + META.branch + ':' + META.headCommit;
+  var PREFS_KEY = 'trippen-code-review-skill:prefs';
+  var done = new Set(store.get(DONE_KEY, []));
+  var prefs = Object.assign({ view: 'path', attention: ['read', 'check', 'skim'], hideDone: false }, store.get(PREFS_KEY, {}));
+  var query = '';
+  var focusIdx = -1;
+
+  // ---------- Datenindex ----------
+  var entries = [];
+  var byPath = {};
+  DATA.chapters.forEach(function (ch, ci) {
+    ch.files.forEach(function (f) {
+      var e = { file: f, chapter: ch, chapterIndex: ci, id: 'f-' + entries.length };
+      entries.push(e);
+      byPath[f.path] = e;
+    });
+  });
+  var hotspots = {};
+  (DATA.overview.hotspots || []).forEach(function (h) { hotspots[h.path] = h.reason; });
+
+  // ---------- Helfer ----------
+  function el(tag, props) {
+    var n = document.createElement(tag);
+    if (props) Object.keys(props).forEach(function (k) {
+      var v = props[k];
+      if (v === null || v === undefined || v === false) return;
+      if (k === 'class') n.className = v;
+      else if (k === 'text') n.textContent = v;
+      else if (k.slice(0, 2) === 'on') n.addEventListener(k.slice(2), v);
+      else n.setAttribute(k, v === true ? '' : v);
+    });
+    for (var i = 2; i < arguments.length; i++) append(n, arguments[i]);
+    return n;
+  }
+  function append(n, c) {
+    if (c === null || c === undefined || c === false) return;
+    if (Array.isArray(c)) { c.forEach(function (x) { append(n, x); }); return; }
+    n.append(c.nodeType ? c : document.createTextNode(String(c)));
+  }
+  function fileUrl(f) {
+    var tpl = META.fileUrlTemplate;
+    if (!tpl) return null;
+    var commit = f.status === 'deleted' ? META.baseCommit : META.headCommit;
+    var url = tpl.replace('{commit}', encodeURIComponent(commit))
+                 .replace('{path}', f.path.split('/').map(encodeURIComponent).join('/'));
+    return /^https?:\/\//i.test(url) ? url : null;
+  }
+  function safeUrl(u) { return u && /^https?:\/\//i.test(u) ? u : null; }
+  function pathNode(p, cls) {
+    var i = p.lastIndexOf('/');
+    return el('span', { class: cls || '' },
+      i >= 0 ? el('span', { class: 'dir', text: p.slice(0, i + 1) }) : null,
+      el('span', { class: 'name', text: p.slice(i + 1) }));
+  }
+  function fileLink(path) {
+    var e = byPath[path];
+    if (!e) return el('span', { class: 'mono', text: path });
+    return el('a', { class: 'mono path', href: '#' + e.id, onclick: function (ev) { ev.preventDefault(); jumpTo(e.id); } }, pathNode(path));
+  }
+  function minutes(n) { return n === 1 ? '1 Min.' : n + ' Min.'; }
+  function savePrefs() { store.set(PREFS_KEY, prefs); }
+
+  // ---------- Dateikarte ----------
+  function card(e, showChapter) {
+    var f = e.file;
+    var st = STATUS[f.status] || ['?', f.status];
+    var url = fileUrl(f);
+    var cb = el('input', { type: 'checkbox', title: 'Als reviewt markieren (x)', 'aria-label': 'Reviewt: ' + f.path });
+    cb.checked = done.has(f.path);
+    cb.addEventListener('change', function () { setDone(f.path, cb.checked); });
+
+    var node = el('article', {
+        class: 'file att-' + f.attention + (done.has(f.path) ? ' done' : '') + (hotspots[f.path] ? ' hot' : ''),
+        id: e.id, 'data-path': f.path, 'data-att': f.attention
+      },
+      el('div', { class: 'file-head' },
+        cb,
+        el('span', { class: 'status s-' + f.status, title: st[1], text: st[0] }),
+        el('code', { class: 'path' },
+          f.oldPath ? [el('span', { class: 'old', text: f.oldPath }), ' → '] : null,
+          pathNode(f.path)),
+        el('span', { class: 'diffstat' },
+          el('span', { class: 'add', text: '+' + f.additions }),
+          el('span', { class: 'del', text: '−' + f.deletions }))),
+      el('div', { class: 'file-meta' },
+        el('span', { class: 'badge b-' + f.attention, text: ATT[f.attention] }),
+        hotspots[f.path] ? el('span', { class: 'badge b-hot', title: hotspots[f.path], text: 'Hotspot' }) : null,
+        el('span', { class: 'badge', text: (DOMAIN[f.domain] || f.domain) + ' · ' + (SUB[f.subdomain] || f.subdomain) }),
+        showChapter ? el('a', { class: 'badge', href: '#ch-' + e.chapter.id, text: 'Kapitel ' + (e.chapterIndex + 1) + ': ' + e.chapter.title }) : null),
+      el('div', { class: 'file-body' },
+        el('p', { class: 'why' + (f.whySource === 'unknown' ? ' unknown' : '') },
+          f.why, el('span', { class: 'src', text: '· ' + (SRC[f.whySource] || f.whySource) })),
+        f.keyChanges && f.keyChanges.length ? el('ul', { class: 'changes' }, f.keyChanges.map(function (c) { return el('li', { text: c }); })) : null,
+        f.reviewHints && f.reviewHints.length ? el('div', { class: 'hints' },
+          el('strong', { text: 'Worauf achten' }),
+          el('ul', null, f.reviewHints.map(function (h) { return el('li', { text: h }); }))) : null),
+      (f.commits && f.commits.length) || url ? el('div', { class: 'file-foot' },
+        f.commits && f.commits.length ? el('span', null, 'Commits: ', f.commits.map(function (c, i) { return [i ? ', ' : '', el('code', { text: c })]; })) : null,
+        url ? el('a', { href: url, target: '_blank', rel: 'noopener', text: 'Datei öffnen ↗' }) : null) : null);
+    node.dataset.search = [f.path, f.oldPath || '', f.why, (f.keyChanges || []).join(' '), (f.reviewHints || []).join(' ')].join(' ').toLowerCase();
+    return node;
+  }
+
+  // ---------- Kopf & Überblick ----------
+  function renderHead() {
+    var s = META.stats;
+    var date = new Date(META.generatedAt);
+    var dateText = isNaN(date) ? META.generatedAt : date.toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' });
+    var pr = safeUrl(META.prUrl);
+    return el('header', { class: 'page-head' },
+      el('h1', { text: META.repo }),
+      el('div', { class: 'branch' }, el('b', { text: META.branch }), ' → ' + META.base,
+        el('span', { text: '  ·  ' + META.baseCommit + '…' + META.headCommit })),
+      el('div', { class: 'stats' },
+        el('span', { text: s.files + ' Dateien' }),
+        el('span', null, el('span', { class: 'add', text: '+' + s.additions }), ' / ', el('span', { class: 'del', text: '−' + s.deletions })),
+        el('span', { text: s.commits + ' Commits' }),
+        el('span', { text: 'Lesezeit ca. ' + minutes(DATA.chapters.reduce(function (a, c) { return a + c.estimatedMinutes; }, 0)) }),
+        el('span', { text: 'Erstellt ' + dateText }),
+        pr ? el('a', { href: pr, target: '_blank', rel: 'noopener', text: 'Pull Request ↗' }) : null));
+  }
+
+  function renderOverview() {
+    var o = DATA.overview;
+    return el('section', { class: 'overview', id: 'overview' },
+      el('h2', { text: 'Überblick' }),
+      el('p', { class: 'summary', text: o.summary }),
+      el('div', { class: 'ov-grid' },
+        el('div', null,
+          el('h3', { text: 'Hier beginnt es' }),
+          el('ul', null, o.entryPoints.map(function (p) {
+            return el('li', null, fileLink(p.path),
+              p.symbol ? el('code', { text: p.symbol }) : null,
+              el('div', { class: 'note', text: p.note }));
+          }))),
+        o.hotspots.length ? el('div', { class: 'ov-hot' },
+          el('h3', { text: 'Hotspots' }),
+          el('ul', null, o.hotspots.map(function (h) {
+            return el('li', null, fileLink(h.path), el('div', { class: 'note', text: h.reason }));
+          }))) : null,
+        o.openQuestions && o.openQuestions.length ? el('div', null,
+          el('h3', { text: 'Offene Fragen' }),
+          el('ul', null, o.openQuestions.map(function (q) { return el('li', { text: q }); }))) : null));
+  }
+
+  // ---------- Ansichten ----------
+  function renderPathView() {
+    return DATA.chapters.map(function (ch, ci) {
+      var files = entries.filter(function (e) { return e.chapterIndex === ci; });
+      var details = el('details', { open: ch.kind !== 'noise' },
+        el('summary', null,
+          el('span', { class: 'ch-num', text: 'Kapitel ' + (ci + 1) }),
+          el('h2', { class: 'ch-title', text: ch.title }),
+          el('span', { class: 'ch-kind', text: KIND[ch.kind] }),
+          el('span', { class: 'ch-meta' },
+            el('span', { 'data-progress': ch.id }), ' · ' + minutes(ch.estimatedMinutes))),
+        el('p', { class: 'ch-summary', text: ch.summary }),
+        el('div', { class: 'group' },
+          el('div', { class: 'empty', text: 'Keine Dateien im aktuellen Filter.' }),
+          files.map(function (e) { return card(e, false); })));
+      return el('section', { class: 'chapter kind-' + ch.kind, id: 'ch-' + ch.id }, details);
+    });
+  }
+
+  function renderStructureView() {
+    var domains = DOMAIN_ORDER.filter(function (d) { return entries.some(function (e) { return e.file.domain === d; }); });
+    return domains.map(function (d) {
+      var inDomain = entries.filter(function (e) { return e.file.domain === d; });
+      var subs = SUB_ORDER.filter(function (s) { return inDomain.some(function (e) { return e.file.subdomain === s; }); });
+      return el('section', { class: 'chapter', id: 'dom-' + d },
+        el('details', { open: true },
+          el('summary', null,
+            el('h2', { class: 'ch-title', text: DOMAIN[d] }),
+            el('span', { class: 'ch-meta' }, el('span', { 'data-progress': 'dom-' + d }))),
+          subs.map(function (s) {
+            return el('div', { class: 'group' },
+              el('div', { class: 'sub-head', text: SUB[s] }),
+              el('div', { class: 'empty', text: 'Keine Dateien im aktuellen Filter.' }),
+              inDomain.filter(function (e) { return e.file.subdomain === s; }).map(function (e) { return card(e, true); }));
+          })));
+    });
+  }
+
+  // ---------- Sidebar ----------
+  function renderSidebar() {
+    var side = document.getElementById('sidebar');
+    side.textContent = '';
+
+    var counts = { read: 0, check: 0, skim: 0 };
+    entries.forEach(function (e) { counts[e.file.attention]++; });
+
+    var search = el('input', { class: 'search', type: 'search', id: 'search', placeholder: 'Suchen … ( / )', value: query });
+    search.addEventListener('input', function () { query = search.value.trim().toLowerCase(); applyFilters(); });
+
+    var hide = el('input', { type: 'checkbox' });
+    hide.checked = prefs.hideDone;
+    hide.addEventListener('change', function () { prefs.hideDone = hide.checked; savePrefs(); applyFilters(); });
+
+    var toc;
+    if (prefs.view === 'path') {
+      toc = DATA.chapters.map(function (ch, ci) {
+        return el('li', null, el('a', { href: '#ch-' + ch.id, onclick: openTarget },
+          el('span', null, el('span', { class: 'num', text: (ci + 1) + '' }), ch.title),
+          el('span', { class: 'count', 'data-progress': ch.id })));
+      });
+    } else {
+      toc = DOMAIN_ORDER.filter(function (d) { return entries.some(function (e) { return e.file.domain === d; }); }).map(function (d) {
+        return el('li', null, el('a', { href: '#dom-' + d, onclick: openTarget },
+          el('span', { text: DOMAIN[d] }), el('span', { class: 'count', 'data-progress': 'dom-' + d })));
+      });
+    }
+
+    append(side, [
+      el('div', { class: 'side-block' },
+        el('p', { class: 'side-label', text: 'Fortschritt' }),
+        el('div', { class: 'progress-text', id: 'progress-text' }),
+        el('div', { class: 'bar' }, el('span', { id: 'progress-bar' })),
+        el('div', { class: 'progress-split', id: 'progress-split' })),
+      el('div', { class: 'side-block' },
+        el('p', { class: 'side-label', text: 'Ansicht ( v )' }),
+        el('div', { class: 'seg' },
+          el('button', { class: prefs.view === 'path' ? 'active' : '', onclick: function () { setView('path'); }, text: 'Review-Pfad' }),
+          el('button', { class: prefs.view === 'structure' ? 'active' : '', onclick: function () { setView('structure'); }, text: 'Struktur' }))),
+      el('div', { class: 'side-block' },
+        el('p', { class: 'side-label', text: 'Filter' }),
+        search,
+        el('div', { class: 'chips', style: 'margin-top:10px' }, ['read', 'check', 'skim'].map(function (a) {
+          return el('button', {
+            class: 'chip' + (prefs.attention.indexOf(a) < 0 ? ' off' : ''),
+            onclick: function () { toggleAttention(a); }
+          }, el('span', { class: 'dot', style: 'background:' + ATT_COLOR[a] }), ATT[a] + ' ' + counts[a]);
+        })),
+        el('label', { class: 'toggle' }, hide, 'Erledigte ausblenden')),
+      el('div', { class: 'side-block' },
+        el('p', { class: 'side-label', text: prefs.view === 'path' ? 'Kapitel' : 'Domains' }),
+        el('ul', { class: 'toc' },
+          el('li', null, el('a', { href: '#overview' }, el('span', { text: 'Überblick' }))),
+          toc)),
+      el('div', { class: 'side-block keys' },
+        el('p', { class: 'side-label', text: 'Tastatur' }),
+        el('div', null, el('kbd', { text: 'j' }), ' / ', el('kbd', { text: 'k' }), ' nächste / vorige Datei'),
+        el('div', null, el('kbd', { text: 'x' }), ' als reviewt markieren'),
+        el('div', null, el('kbd', { text: 'o' }), ' Datei im Repo öffnen'),
+        el('div', null, el('kbd', { text: '/' }), ' suchen  ', el('kbd', { text: 'v' }), ' Ansicht wechseln'),
+        el('div', { style: 'margin-top:10px' }, el('button', { class: 'link-btn', onclick: resetProgress, text: 'Fortschritt zurücksetzen' })))
+    ]);
+  }
+
+  // ---------- Zustand ----------
+  function render() {
+    var main = document.getElementById('main');
+    main.textContent = '';
+    append(main, [
+      renderHead(),
+      renderOverview(),
+      prefs.view === 'path' ? renderPathView() : renderStructureView(),
+      el('footer', { text: 'Erzeugt mit trippen-code-review-skill · Schema ' + DATA.schemaVersion + ' · Fortschritt wird nur lokal in diesem Browser gespeichert.' })
+    ]);
+    renderSidebar();
+    focusIdx = -1;
+    applyFilters();
+  }
+
+  function setView(v) { if (prefs.view === v) return; prefs.view = v; savePrefs(); render(); }
+  function toggleAttention(a) {
+    var i = prefs.attention.indexOf(a);
+    if (i < 0) prefs.attention.push(a); else prefs.attention.splice(i, 1);
+    savePrefs(); renderSidebar(); applyFilters();
+  }
+  function setDone(path, value) {
+    if (value) done.add(path); else done.delete(path);
+    store.set(DONE_KEY, Array.from(done));
+    document.querySelectorAll('.file[data-path]').forEach(function (n) {
+      if (n.dataset.path === path) {
+        n.classList.toggle('done', value);
+        var cb = n.querySelector('input[type=checkbox]');
+        if (cb) cb.checked = value;
+      }
+    });
+    applyFilters();
+  }
+  function resetProgress() {
+    if (!done.size) return;
+    done = new Set();
+    store.set(DONE_KEY, []);
+    render();
+  }
+
+  function applyFilters() {
+    document.querySelectorAll('#main .file').forEach(function (n) {
+      var visible = prefs.attention.indexOf(n.dataset.att) >= 0
+        && !(prefs.hideDone && done.has(n.dataset.path))
+        && (!query || n.dataset.search.indexOf(query) >= 0);
+      n.classList.toggle('hidden', !visible);
+    });
+    document.querySelectorAll('#main .group').forEach(function (g) {
+      g.classList.toggle('all-hidden', !g.querySelector('.file:not(.hidden)'));
+    });
+    updateProgress();
+  }
+
+  function updateProgress() {
+    var total = entries.length;
+    var n = entries.filter(function (e) { return done.has(e.file.path); }).length;
+    var pt = document.getElementById('progress-text');
+    if (pt) { pt.textContent = ''; append(pt, [el('strong', { text: n }), ' / ' + total + ' Dateien reviewt']); }
+    var pb = document.getElementById('progress-bar');
+    if (pb) pb.style.width = (total ? (n / total * 100) : 0) + '%';
+    var ps = document.getElementById('progress-split');
+    if (ps) {
+      ps.textContent = '';
+      ['read', 'check', 'skim'].forEach(function (a) {
+        var all = entries.filter(function (e) { return e.file.attention === a; });
+        if (!all.length) return;
+        var d = all.filter(function (e) { return done.has(e.file.path); }).length;
+        append(ps, el('span', null, el('span', { style: 'color:' + ATT_COLOR[a], text: '● ' }), d + '/' + all.length));
+      });
+    }
+    var groups = {};
+    entries.forEach(function (e) {
+      [e.chapter.id, 'dom-' + e.file.domain].forEach(function (k) {
+        groups[k] = groups[k] || [0, 0];
+        groups[k][1]++;
+        if (done.has(e.file.path)) groups[k][0]++;
+      });
+    });
+    document.querySelectorAll('[data-progress]').forEach(function (node) {
+      var g = groups[node.getAttribute('data-progress')] || [0, 0];
+      node.textContent = g[0] + '/' + g[1];
+      node.classList.toggle('complete', g[1] > 0 && g[0] === g[1]);
+    });
+  }
+
+  // ---------- Navigation ----------
+  function openTarget(ev) {
+    var id = ev.currentTarget.getAttribute('href').slice(1);
+    var t = document.getElementById(id);
+    if (!t) return;
+    ev.preventDefault();
+    var d = t.querySelector('details');
+    if (d) d.open = true;
+    t.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function jumpTo(id) {
+    var t = document.getElementById(id);
+    if (!t) return;
+    if (t.classList.contains('hidden')) {
+      prefs.attention = ['read', 'check', 'skim']; prefs.hideDone = false; query = '';
+      savePrefs(); renderSidebar(); applyFilters();
+    }
+    var d = t.closest('details');
+    if (d) d.open = true;
+    var list = visibleCards();
+    setFocus(list.indexOf(t), list);
+  }
+
+  function visibleCards() {
+    return Array.prototype.filter.call(document.querySelectorAll('#main .file:not(.hidden)'), function (n) {
+      var d = n.closest('details');
+      return !d || d.open;
+    });
+  }
+
+  function setFocus(i, list) {
+    list = list || visibleCards();
+    document.querySelectorAll('.file.focused').forEach(function (n) { n.classList.remove('focused'); });
+    if (!list.length || i < 0) { focusIdx = -1; return; }
+    focusIdx = Math.max(0, Math.min(i, list.length - 1));
+    var n = list[focusIdx];
+    n.classList.add('focused');
+    n.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  document.addEventListener('keydown', function (ev) {
+    var t = ev.target;
+    var tag = (t.tagName || '').toLowerCase();
+    var isTextField = tag === 'textarea' || (tag === 'input' && t.type !== 'checkbox');
+    if (isTextField) {
+      if (ev.key === 'Escape') ev.target.blur();
+      return;
+    }
+    if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+    var list = visibleCards();
+    var current = document.querySelector('.file.focused');
+    var ci = current ? list.indexOf(current) : -1;
+    switch (ev.key) {
+      case 'j': setFocus(ci + 1, list); break;
+      case 'k': setFocus(ci < 0 ? 0 : ci - 1, list); break;
+      case 'x':
+        if (current) setDone(current.dataset.path, !done.has(current.dataset.path));
+        break;
+      case 'o':
+        if (current) { var a = current.querySelector('.file-foot a'); if (a) window.open(a.href, '_blank', 'noopener'); }
+        break;
+      case '/': ev.preventDefault(); var s = document.getElementById('search'); if (s) s.focus(); break;
+      case 'v': setView(prefs.view === 'path' ? 'structure' : 'path'); break;
+      default: return;
+    }
+  });
+
+  window.addEventListener('beforeprint', function () {
+    document.querySelectorAll('details').forEach(function (d) { d.open = true; });
+  });
+
+  document.title = META.repo + ' · ' + META.branch + ' → ' + META.base;
+  render();
+})();
+</script>
+</body>
+</html>
